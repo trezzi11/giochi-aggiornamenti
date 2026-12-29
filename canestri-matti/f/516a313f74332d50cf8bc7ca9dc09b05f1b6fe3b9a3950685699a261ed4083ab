@@ -1,0 +1,207 @@
+/* Sfida: partita a due tra telefoni, con un codice. Modulo comune dei giochi di casa. Istruzioni: LEGGIMI.md
+   Passano solo numeri (punti, posizione...). Nessun nome, nessuna chat. Nella versione Play questo file non c'e'. */
+(() => {
+'use strict';
+const SERVER = '@SERVER@';           // unico punto da cambiare: wss://....workers.dev
+const T = {
+  it: { titolo: 'Sfida a due', crea: 'Crea la partita', entra: 'Ho un codice', dillo: 'Scrivi questo codice sull’altro telefono', aspetto: 'Aspetto l’altro telefono…', scrivi: 'Scrivi il codice',
+    collego: 'Mi collego…', trovati: 'Siete collegati!', pronto: 'Pronto!', aspettoPronto: 'Aspetto che l’altro sia pronto…', altroPronto: 'L’altro è pronto!', esci: 'Esci', indietro: 'Indietro',
+    lento: 'Collegamento debole…', solo: 'Collegamento perso: continui da solo', uscito: 'L’altro è uscito: continui da solo',
+    e_rete: 'Non riesco a collegarmi. Controlla internet e riprova.', e_codice: 'Codice non trovato. Controlla i numeri.', e_pieno: 'Questa partita è già piena.', e_versione: 'Uno dei due giochi è da aggiornare. Chiudete e riaprite il gioco con internet su tutti e due i telefoni.',
+    e_troppi: 'Troppi tentativi. Aspetta un minuto.', e_scaduta: 'La partita è scaduta. Creane una nuova.', e_altro: 'L’altro telefono è uscito.' },
+  cs: { titolo: 'Souboj ve dvou', crea: 'Vytvořit hru', entra: 'Mám kód', dillo: 'Zadej tento kód na druhém telefonu', aspetto: 'Čekám na druhý telefon…', scrivi: 'Zadej kód',
+    collego: 'Připojuji se…', trovati: 'Jste propojeni!', pronto: 'Připraven!', aspettoPronto: 'Čekám, až bude připraven i druhý…', altroPronto: 'Druhý je připraven!', esci: 'Odejít', indietro: 'Zpět',
+    lento: 'Slabé připojení…', solo: 'Spojení ztraceno: hraješ dál sám', uscito: 'Druhý hráč odešel: hraješ dál sám',
+    e_rete: 'Nejde se připojit. Zkontroluj internet a zkus to znovu.', e_codice: 'Kód nenalezen. Zkontroluj čísla.', e_pieno: 'Tato hra je už plná.', e_versione: 'Jedna z her potřebuje aktualizaci. Zavřete a znovu otevřete hru s internetem na obou telefonech.',
+    e_troppi: 'Příliš mnoho pokusů. Počkej minutu.', e_scaduta: 'Hra vypršela. Vytvoř novou.', e_altro: 'Druhý telefon odešel.' }
+};
+const MUTO = 6000, RIENTRO = 24000, OGNI = 120;   // silenzio = linea caduta; tempo per rientrare; intervallo minimo tra due invii
+const ora = () => performance.now();
+
+/* ---------- collegamento (senza grafica) ---------- */
+function Collegamento(o) {
+  let ws = null, gettone = '', codice = '', vivo = false, chiuso = false, tick = 0, sentito = 0, giu = 0, prova = 0, attesaWs = 0;
+  let scarto = null, rtt = 1e9, giro = 0, quando = 0, inGioco = false, finito = false, timerVia = 0, timerFine = 0;
+  let mio = null, mandato = 0, sporco = false, mioFine = null, suo = [], suoUltimo = null, suoFine = null, suoSentito = 0, altroC = false, debole = false, scartoSuo = null;
+  const di = (n, ...a) => { const f = o[n]; if (f) try { f(...a); } catch (e) { console.error('Sfida', n, e); } };
+  const url = q => (o.server || SERVER).replace(/\/$/, '') + '/v1/' + o.gioco + '?' + new URLSearchParams({ versione: o.versione, ...q });
+  const manda = m => { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(m)); return true; } return false; };
+  const ping = () => manda({ t: 'ping', c: ora() });
+
+  function apri(q) {
+    let w; clearTimeout(attesaWs);
+    try { w = new WebSocket(url(q)); } catch { return caduta(null); }
+    ws = w; attesaWs = setTimeout(() => { if (ws === w && !vivo) { ws = null; try { w.close(); } catch { } caduta(); } }, 9000);
+    w.onmessage = e => { if (ws === w && !chiuso) { sentito = ora(); let m; try { m = JSON.parse(e.data); } catch { return; } arriva(m); } };
+    w.onclose = w.onerror = () => { if (ws === w) { ws = null; caduta(); } };
+  }
+  function caduta() {
+    if (chiuso) return; clearTimeout(attesaWs); vivo = false; const t = ora();
+    if (!gettone) return fine('rete');           // mai entrati: niente tentativi nascosti
+    if (!giu) giu = t;
+    if (t - giu > RIENTRO) return fine('rete');
+    if (inGioco) segnaDebole(true);
+    clearTimeout(prova); prova = setTimeout(() => { if (!chiuso && !ws) apri({ codice, gettone }); }, 1500);
+  }
+  function segnaDebole(v) { if (v !== debole) { debole = v; di('alDebole', v); } }
+
+  function arriva(m) {
+    switch (m.t) {
+      case 'dentro': {
+        clearTimeout(attesaWs); vivo = true; giu = 0; const primo = !gettone; gettone = m.gettone; codice = m.codice; altroC = m.altro;
+        for (let i = 0; i < 4; i++) setTimeout(ping, i * 250);
+        if (primo) { clearInterval(tick); tick = setInterval(battito, 1000); di('alDentro', { codice, posto: m.posto, altro: m.altro }); if (m.altro) di('alAltro', true); return; }
+        // rientro dopo una caduta
+        if (m.giro > giro) return parte(m, 0);      // il via e' arrivato mentre eravamo giu'
+        if (m.ultimo && inGioco) { suoArriva(m.ultimo); if (m.fine) suoFine = m.ultimo; }
+        if (mioFine && !m.mia) manda({ t: 'fine', giro, d: mioFine });
+        if (mioFine && m.mia && suoFine) esito(suoFine, false);
+        if (mio) sporco = true;
+        if (!inGioco) di('alAltro', m.altro);
+        return;
+      }
+      case 'pong': { const r = ora() - m.c; if (r >= 0 && r <= rtt + 5) { rtt = Math.min(rtt, r); scarto = m.s + r / 2 - ora(); } return; }
+      case 'altro': altroC = m.c; if (m.c) suoSentito = ora(); if (!inGioco) di('alAltro', m.c); else if (!m.c) segnaDebole(true); return;
+      case 'prontoAltro': return di('alProntoAltro');
+      case 'via': return parte(m, m.s);
+      case 'stato': if (m.giro === giro) suoArriva(m.d, m.q); return;
+      case 'fineAltro': if (m.giro === giro) { suoArriva(m.d); suoFine = m.d; di('alFineAltro', m.d); } return;
+      case 'esito': if (m.giro === giro) esito(m.suo, false); return;
+      case 'no': return fine(m.perche);
+    }
+  }
+  function parte(m, s) {
+    giro = m.giro; if (scarto === null) scarto = (s || Date.now()) - ora();
+    quando = m.quando; inGioco = true; finito = false; mio = mioFine = suoFine = suoUltimo = null; suo = []; scartoSuo = null; sporco = false; suoSentito = ora(); segnaDebole(false);
+    clearTimeout(timerVia); clearTimeout(timerFine);
+    di('alVia', { giro, seme: m.seme, tra: Math.max(0, Math.round(-trascorso())) });
+  }
+  // q: millisecondi dal via sul telefono dell'altro quando ha mandato lo stato
+  function suoArriva(d, q) {
+    const t = ora(); suoSentito = t; suoUltimo = d; let k = t;
+    if (q > 0) { const s = t - q; scartoSuo = scartoSuo === null ? s : Math.min(scartoSuo + 2, s); k = q + scartoSuo; }
+    if (suo.length && k <= suo[suo.length - 1][0]) k = suo[suo.length - 1][0] + 1;
+    suo.push([k, d]); if (suo.length > 12) suo.shift(); if (altroC && vivo) segnaDebole(false); di('alStato', d);
+  }
+  function battito() {
+    if (chiuso) return; const t = ora();
+    if (ws && vivo && t - sentito > MUTO) { const w = ws; ws = null; try { w.close(); } catch { } return caduta(); }
+    if (!ws && giu && t - giu > RIENTRO) return fine('rete');
+    if (Math.round(t / 1000) % 2) ping();
+    if (inGioco && !mioFine && mio && t - mandato > 1800) sporco = true;   // anche se nulla cambia: "ci sono ancora"
+    if (inGioco && !suoFine && trascorso() > 4000 && t - suoSentito > 5000) segnaDebole(true);
+    spedisci();
+  }
+  function spedisci() {
+    if (!sporco || !mio || mioFine || !inGioco) return; const t = ora(), manca = OGNI - (t - mandato);
+    if (manca > 0) { if (!spedisci.t) spedisci.t = setTimeout(() => { spedisci.t = 0; spedisci(); }, manca); return; }
+    if (manda({ t: 'stato', giro, q: Math.max(0, Math.round(trascorso())), d: mio })) { mandato = t; sporco = false; }
+  }
+  function esito(s, solo) { if (finito || !mioFine) return; finito = true; inGioco = false; clearTimeout(timerFine); segnaDebole(false); di('alEsito', { mio: mioFine, suo: s, solo }); }
+  function fine(perche) {
+    if (chiuso) return; chiuso = true; vivo = false; clearInterval(tick); clearTimeout(prova); clearTimeout(attesaWs); clearTimeout(timerFine);
+    document.removeEventListener('visibilitychange', torna); const w = ws; ws = null; if (w) try { w.close(); } catch { }
+    const era = inGioco; if (era && mioFine) esito(suoFine || suoUltimo, !suoFine);
+    di('alChiuso', { perche, inGioco: era && !finito });
+  }
+  const torna = () => { if (document.hidden || chiuso) return; ping(); if (!ws && gettone) { clearTimeout(prova); apri({ codice, gettone }); } };
+  document.addEventListener('visibilitychange', torna);
+  const trascorso = () => quando ? ora() + (scarto || 0) - quando : 0;
+  const pulisci = d => { if (!Array.isArray(d) || d.length > 12) throw new Error('Sfida: servono al massimo 12 numeri'); return d.map(x => { x = +x; return Number.isFinite(x) ? Math.round(x * 1e4) / 1e4 : 0; }); };
+
+  return {
+    crea: () => apri({}), entra: c => apri({ codice: c }),
+    pronto: () => manda({ t: 'pronto' }),
+    invia(d) { if (!inGioco || mioFine || chiuso) return; d = pulisci(d); if (mio && d.length === mio.length && d.every((x, i) => x === mio[i])) return; mio = d; sporco = true; spedisci(); },
+    fine(d) {
+      if (mioFine || !giro || finito) return; mioFine = pulisci(d);
+      if (chiuso) return esito(suoFine || suoUltimo, !suoFine);
+      manda({ t: 'fine', giro, d: mioFine });
+      timerFine = setTimeout(() => esito(suoFine || suoUltimo, !suoFine), o.attesaFine || 60000);
+    },
+    // ultimi numeri dell'altro, addolciti tra un arrivo e l'altro (per disegnare un treno o una barra che si muove)
+    altro() {
+      if (!suo.length) return null; const t = ora() - 220; let i = suo.length - 1; if (t >= suo[i][0]) return suo[i][1].slice();
+      while (i > 0 && suo[i - 1][0] > t) i--; if (!i) return suo[0][1].slice();
+      const [ta, a] = suo[i - 1], [tb, b] = suo[i], k = (t - ta) / (tb - ta); return b.map((x, j) => j < a.length ? a[j] + (x - a[j]) * k : x);
+    },
+    ultimo: () => suoUltimo && suoUltimo.slice(), trascorso,
+    esci() { if (!chiuso) { manda({ t: 'esci' }); fine('uscito'); } },
+    get aperto() { return !chiuso; }, get inGioco() { return inGioco; }, get codice() { return codice; }
+  };
+}
+
+/* ---------- pannello pronto (creare, scrivere il codice, "pronto") ---------- */
+let P = null;
+const CSS = `:host{all:initial}*{box-sizing:border-box;font-family:var(--f,system-ui,sans-serif);-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.v{position:fixed;inset:0;display:flex;background:rgba(8,12,30,.78);padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));overflow:auto}
+.c{margin:auto;width:min(560px,100%);background:#fff;color:#1a2140;border-radius:26px;padding:18px 20px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+h2{margin:0 0 12px;font-size:26px;font-weight:800}p{margin:8px 0;font-size:18px;font-weight:600;line-height:1.3}
+button{border:0;border-radius:18px;padding:0 20px;min-height:60px;font-size:20px;font-weight:800;color:#fff;background:var(--k,#1f7ae0);box-shadow:0 5px 0 rgba(0,0,0,.22)}button:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.22)}button:disabled{opacity:.4}
+button.g{background:#5a6484;min-height:50px;font-size:17px}.r{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:14px}.r button{flex:1 1 180px}
+.cod{font-size:clamp(38px,11vw,60px);font-weight:900;letter-spacing:.08em;margin:6px 0;font-variant-numeric:tabular-nums;white-space:nowrap}.t{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:8px}.t button{min-height:54px;padding:0;font-size:25px}
+.er{color:#b3261e}.pal{display:flex;gap:8px;justify-content:center;margin:12px}.pal i{width:14px;height:14px;border-radius:50%;background:var(--k,#1f7ae0);animation:b 1s infinite alternate}.pal i:nth-child(2){animation-delay:.3s}.pal i:nth-child(3){animation-delay:.6s}@keyframes b{to{opacity:.2;transform:scale(.7)}}
+.av{position:fixed;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);background:rgba(20,26,50,.92);color:#fff;border-radius:16px;padding:10px 18px;font-size:17px;font-weight:700;pointer-events:none;max-width:90vw;text-align:center}
+@media(max-height:430px){.c{padding:10px 16px}h2{font-size:21px;margin-bottom:4px}p{font-size:16px;margin:4px 0}button{min-height:48px}.t button{min-height:44px}.cod{font-size:38px;margin:2px 0}.r{margin-top:8px}}`;
+
+function apri(o) {
+  if (P) chiudi(); const tx = k => (T[o.lingua === 'cs' ? 'cs' : 'it'])[k];
+  const host = document.createElement('div'); host.style.cssText = 'position:fixed;inset:0;z-index:2147483000;pointer-events:none'; const R = host.attachShadow({ mode: 'open' }); document.body.appendChild(host);
+  R.innerHTML = `<style>${CSS}</style><div class="v" style="pointer-events:auto;--k:${/^#[0-9a-f]{3,8}$/i.test(o.colore || '') ? o.colore : '#1f7ae0'}"><div class="c"></div></div><div class="av" hidden></div>`;
+  if (o.carattere) host.style.setProperty('--f', o.carattere);
+  const v = R.querySelector('.v'), c = R.querySelector('.c'), av = R.querySelector('.av'); let col = null, fase = '', num = '', tAv = 0, prontoA = false;
+  for (const e of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click', 'keydown']) v.addEventListener(e, x => x.stopPropagation());   // il gioco sotto non deve sentire i tocchi
+  const pal = '<div class="pal"><i></i><i></i><i></i></div>', B = (id, k, g) => `<button id="${id}"${g ? ' class="g"' : ''}>${tx(k)}</button>`, su = (id, f) => { const b = R.getElementById(id); if (b) b.onclick = () => { if (o.alTocco) o.alTocco(); f(); }; };
+  const avviso = (k, ms) => { clearTimeout(tAv); av.hidden = !k; if (k) { av.textContent = tx(k); if (ms) tAv = setTimeout(() => { av.hidden = true; if (P !== io && !col) host.remove(); }, ms); } };
+  const mostra = (f, h) => { fase = f; v.style.display = 'flex'; c.innerHTML = `<h2>${tx('titolo')}</h2>` + h; };
+  const lascia = () => { const x = col; col = null; if (x) x.esci(); };
+
+  function scelta(er) { lascia(); mostra('scelta', (er ? `<p class="er">${tx('e_' + er)}</p>` : '') + `<div class="r">${B('a', 'crea')}${B('b', 'entra')}</div><div class="r">${B('x', 'indietro', 1)}</div>`); su('a', () => { attesa(); nuovo().crea(); }); su('b', () => { num = ''; tasti(); }); su('x', () => io.chiudi()); }
+  function attesa() { mostra('collego', `<p>${tx('collego')}</p>${pal}<div class="r">${B('x', 'indietro', 1)}</div>`); su('x', () => scelta()); }
+  function tasti() {
+    mostra('tasti', `<p>${tx('scrivi')}</p><div class="cod">${(num + '––––––').slice(0, 6).replace(/^(.{3})/, '$1 ')}</div><div class="t">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(n => `<button data-n="${n}">${n}</button>`).join('')}</div><div class="r">${B('x', 'indietro', 1)}<button id="k" class="g" aria-label="⌫">⌫</button></div>`);
+    c.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { if (o.alTocco) o.alTocco(); if (num.length < 6) num += b.dataset.n; if (num.length === 6) { attesa(); nuovo().entra(num); } else tasti(); });
+    su('k', () => { num = num.slice(0, -1); tasti(); }); su('x', () => scelta());
+  }
+  function codice(k) { mostra('codice', `<p>${tx('dillo')}</p><div class="cod">${k.slice(0, 3)} ${k.slice(3)}</div>${pal}<p>${tx('aspetto')}</p><div class="r">${B('x', 'indietro', 1)}</div>`); su('x', () => scelta()); }
+  function trovati(premuto) {
+    mostra('trovati', `<p>${tx('trovati')}</p>${premuto ? pal + `<p>${tx('aspettoPronto')}</p>` : (prontoA ? `<p>${tx('altroPronto')}</p>` : '') + `<div class="r">${B('p', 'pronto')}</div>`}<div class="r">${B('x', 'esci', 1)}</div>`);
+    su('p', () => { if (col && col.pronto()) trovati(true); }); su('x', () => io.chiudi());
+  }
+  function nuovo() {
+    lascia(); prontoA = false; let me; const mia = f => (...a) => { if (col === me) f(...a); };
+    return col = me = Collegamento({ server: o.server, gioco: o.gioco, versione: o.versione, attesaFine: o.attesaFine,
+      alDentro: mia(d => d.altro ? trovati() : codice(d.codice)),
+      alAltro: mia(si => { if (fase === 'gioco') return; prontoA = false; si ? trovati() : mostraAttesa(); }),
+      alProntoAltro: mia(() => { prontoA = true; if (fase === 'trovati' && R.getElementById('p')) trovati(); else if (o.alProntoAltro) o.alProntoAltro(); }),
+      alVia: mia(d => { prontoA = false; fase = 'gioco'; v.style.display = 'none'; avviso(null); o.alVia && o.alVia(d); }),
+      alStato: mia(d => o.alStato && o.alStato(d)), alFineAltro: mia(d => o.alFineAltro && o.alFineAltro(d)),
+      alDebole: mia(si => { avviso(si ? 'lento' : null); }),
+      alEsito: d => o.alEsito && o.alEsito(d),
+      alChiuso: mia(d => {
+        if (fase === 'gioco') { avviso(d.perche === 'altroUscito' ? 'uscito' : 'solo', 4500); if (o.alSolo) o.alSolo({ perche: d.perche, inGioco: d.inGioco }); return; }
+        const e = { rete: 'rete', codice: 'codice', pieno: 'pieno', versione: 'versione', troppi: 'troppi', scaduta: 'scaduta', altroUscito: 'altro', altroPerso: 'altro' }[d.perche] || 'rete'; scelta(e);
+      }) });
+  }
+  function mostraAttesa() { mostra('attesa', `<p>${tx('aspetto')}</p>${pal}<div class="r">${B('x', 'esci', 1)}</div>`); su('x', () => io.chiudi()); }
+
+  const io = {
+    // rivincita: riapre il riquadro "Pronto!" con lo stesso avversario. false = l'altro non c'e' piu'
+    ancora() { if (!col || !col.aperto) return false; trovati(); return true; },
+    invia: d => col && col.invia(d), fine: d => col && col.fine(d), altro: () => col && col.altro(), ultimo: () => col && col.ultimo(), trascorso: () => col ? col.trascorso() : 0,
+    get aperto() { return !!(col && col.aperto); }, get inGioco() { return fase === 'gioco'; },
+    // tasto indietro di Android: true se ci ha pensato il pannello
+    indietro() { if (fase === 'gioco' || P !== io) return false; if (fase === 'scelta' || fase === 'trovati' || fase === 'attesa') io.chiudi(); else scelta(); return true; },
+    chiudi() { if (P !== io) return; P = null; lascia(); clearTimeout(tAv); host.remove(); o.alChiudi && o.alChiudi(); }
+  };
+  P = io; scelta(); return io;
+}
+const chiudi = () => { if (P) P.chiudi(); };
+
+window.Sfida = {
+  // vero solo nell'APK di casa (dove c'e' internet) e con un server impostato
+  disponibile: () => /^wss:/.test(SERVER) && !!window.__Agg && /\.local$/.test(location.hostname),
+  apri, chiudi, indietro: () => !!P && P.indietro(), Collegamento,
+  get aperta() { return !!P; }
+};
+})();
