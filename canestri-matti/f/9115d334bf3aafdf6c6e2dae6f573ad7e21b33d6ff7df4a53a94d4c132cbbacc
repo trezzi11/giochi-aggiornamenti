@@ -82,6 +82,8 @@ h2{font-family:Titolo,Testo,sans-serif;font-weight:400;font-size:clamp(32px,8vw,
 @keyframes conta{0%{transform:scale(2.2);opacity:0}35%{transform:scale(1);opacity:1}80%{opacity:1}100%{opacity:0;transform:scale(.7)}}
 #lampo{position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0}
 @media (orientation:landscape) and (max-height:560px){.logo{font-size:56px;margin-top:0}.logo b{display:inline}.btn.grande{min-height:70px;font-size:34px}#bonus{top:22%}#stelle svg{width:70px}.griglia{grid-template-columns:repeat(6,1fr);max-width:760px}.mondo{max-width:760px}}
+#duel{display:flex;justify-content:center;gap:12px;margin-top:8px}#duel div{min-width:112px;padding:2px 14px 0;border-radius:20px;text-align:center;font-size:42px;line-height:1.05;background:rgba(22,12,44,.85);border:3px solid rgba(255,255,255,.5)}#duel small{display:block;font-size:16px;letter-spacing:.03em;padding-top:4px}#duel .su_{border-color:#ffe14d;color:#ffe14d;box-shadow:0 0 20px rgba(255,210,60,.6)}
+@media (orientation:landscape) and (max-height:560px){#duel{justify-content:space-between;margin-top:-20px}}
 /* pulsanti lucidi, lettere che saltano, bagliori */
 .btn:not(.piano),.lv:not(.no){position:relative;overflow:hidden}
 .btn:not(.piano)::before,.lv:not(.no)::before{content:"";position:absolute;left:5%;right:5%;top:5%;height:40%;border-radius:999px;background:linear-gradient(rgba(255,255,255,.5),rgba(255,255,255,.06));pointer-events:none}
@@ -113,6 +115,7 @@ h2{font-family:Titolo,Testo,sans-serif;font-weight:400;font-size:clamp(32px,8vw,
     <div id="tempo" class="t"></div>
   </div>
   <div id="serie"></div>
+  <div id="duel" class="t hide"></div>
 </div>
 <div id="bonus" class="t"></div>
 <div id="lampo"></div>
@@ -123,7 +126,7 @@ h2{font-family:Titolo,Testo,sans-serif;font-weight:400;font-size:clamp(32px,8vw,
   <div class="logo t" id="logo"></div>
   <div class="su"></div>
   <button class="btn verde grande" id="bGioca"></button>
-  <div class="riga"><button class="btn" id="bLivelli"></button><button class="btn" id="bLibero"></button><button class="btn" id="bDue"></button><button class="btn" id="bPremi"></button><button class="btn" id="bStanza"></button></div>
+  <div class="riga"><button class="btn" id="bLivelli"></button><button class="btn" id="bLibero"></button><button class="btn" id="bDue"></button><button class="btn hide" id="bOnline"></button><button class="btn" id="bPremi"></button><button class="btn" id="bStanza"></button></div>
   <div style="height:3vh"></div>
 </div>
 
@@ -142,6 +145,7 @@ h2{font-family:Titolo,Testo,sans-serif;font-weight:400;font-size:clamp(32px,8vw,
 <script src="three.js"></script>
 <script src="grafica.js"></script>
 <script src="suoni.js"></script>
+<script src="sfida.js"></script>
 <script>'use strict';
 // ===== Canestri Matti: base (testi, salvataggi, motore, audio) =====
 const $ = id => document.getElementById(id);
@@ -173,7 +177,7 @@ const T = (k, n) => { const t = TX[k][S.lang === 'cs' ? 1 : 0]; return n == null
 const _vo = {}; let _vs = null, _vfin = 0;
 function dici(k, t) {
   if (!S.voce) return; const L = S.lang === 'cs' ? 'cs' : 'it', D = window['VOCI_' + L.toUpperCase()], c = L + k;
-  if (AU.ac && (_vo[c] || D && D[k])) { const via = b => { _vo[c] = b; if (_vs) try { _vs.stop(); } catch (e) { } const s = _vs = AU.ac.createBufferSource(), g = AU.ac.createGain(); g.gain.value = 1.1; s.buffer = b; s.connect(g); g.connect(AU.m); s.start(); _vfin = AU.ac.currentTime + b.duration; musicaOra(); setTimeout(musicaOra, b.duration * 1000 + 60); }; if (_vo[c]) return via(_vo[c]); const s = atob(D[k]), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); AU.ac.decodeAudioData(a.buffer, via, () => { }); return; }
+  if (AU.ac && (_vo[c] || D && D[k])) { const via = b => { _vo[c] = b; if (_vs) try { _vs.vol.gain.setTargetAtTime(0, AU.ac.currentTime, .03); _vs.stop(AU.ac.currentTime + .15); } catch (e) { } const s = _vs = AU.ac.createBufferSource(), g = s.vol = AU.ac.createGain(); g.gain.value = 1.1; s.buffer = b; s.connect(g); g.connect(AU.m); s.start(); _vfin = AU.ac.currentTime + b.duration; musicaOra(); setTimeout(musicaOra, b.duration * 1000 + 60); }; if (_vo[c]) return via(_vo[c]); const s = atob(D[k]), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); AU.ac.decodeAudioData(a.buffer, via, () => { }); return; }
   // frase non registrata: silenzio, resta la scritta (mai la voce del telefono)
 }
 const vibra = ms => { if (navigator.vibrate) try { navigator.vibrate(ms); } catch (e) { } };
@@ -300,7 +304,7 @@ function audioVia() {
   const c = AU.ac, k = c.createDynamicsCompressor(); AU.m = c.createGain(); AU.m.gain.value = .9; AU.m.connect(k); k.connect(c.destination); SuoniVeri.init(c, AU.m);
 }
 addEventListener('pointerdown', audioVia, true); addEventListener('keydown', audioVia, true);
-const SU_A = { tromba: ['tromba_camion', 1.25], pappagallo: ['delfino', 1.3], fischio: ['pronti', 1.2] };
+const SU_A = { tromba: ['elefante', 1], fischio: ['fischio_fine', 1] };
 const suona = (n, v = .5, r = 1, d = 0) => { if (!S.suoni || !AU.ac) return; const a = SU_A[n]; a ? SuoniVeri.play(a[0], v, r * a[1], d) : SuoniVeri.play(n, v, r, d); };
 let _mus = null; const musica = n => { _mus = n; };
 // mentre una voce parla la musica si abbassa
@@ -576,7 +580,7 @@ const AN = {
     const col = 0x8a5530, vi = 0xf2c79a; g.add(corpo([[0, .22, 0], [0, .42, 0], [0, .66, 0]], [.17, .21, .15], col, { su: [1, 0, 0] })); sfera(.14, mc(vi), .11, .42, 0, g, [.6, 1.1, .9]);
     const te = new THREE.Group(); te.position.set(.03, .86, 0); g.add(te); sfera(.22, mc(col), 0, 0, 0, te); sfera(.16, mc(vi), .09, .02, 0, te, [.85, .9, 1.05]); sfera(.12, mc(vi), .15, -.08, 0, te, [.8, .7, 1.1]); tubo([[.22, -.08, .08], [.255, -.12, 0], [.22, -.08, -.08]], .012, MB.bocca, te, 10, 6); due(s => { sfera(.075, mc(vi), 0, .02, s * .22, te, [.5, 1, .8]); occhio(te, .055, .185, .06, s * .065, oc); });
     const br = [], ga = []; due(s => { const b = new THREE.Group(); b.position.set(0, .62, s * .14); g.add(b); b.add(corpo([[0, 0, 0], [0, .22, s * .09], [0, .48, s * .04]], [.06, .05, .055], col, { su: [1, 0, 0], seg: 12, rs: 10 })); sfera(.06, mc(vi), 0, .5, s * .04, b); br.push([b, s]); const p = new THREE.Group(); p.position.set(0, .24, s * .1); g.add(p); p.add(corpo([[0, 0, 0], [.1, -.14, s * .03], [.02, -.3, s * .03]], [.075, .055, .05], col, { su: [1, 0, 0], seg: 12, rs: 10 })); sfera(.065, mc(vi), .06, -.32, s * .03, p, [1.4, .7, 1]); ga.push([p, s]); }); const cd = tubo([[-.12, .24, 0], [-.35, .2, 0], [-.45, .42, 0], [-.34, .55, 0], [-.28, .45, 0]], .027, mc(col), g, 20, 8);
-    return { tick(t, v) { ga.forEach(([p, s]) => { p.rotation.z = Math.sin(t * 6 + s) * .4; }); br.forEach(([b, s]) => { b.rotation.z = g.userData.appesa ? 0 : Math.sin(t * 6 - s) * .5; }); te.rotation.x = Math.sin(t * 3) * .22; cd.rotation.x = Math.sin(t * 2.5) * .3; }, suono: 'pappagallo', rit: 1.25, vel: 1.5, h: 1.15 };
+    return { tick(t, v) { ga.forEach(([p, s]) => { p.rotation.z = Math.sin(t * 6 + s) * .4; }); br.forEach(([b, s]) => { b.rotation.z = g.userData.appesa ? 0 : Math.sin(t * 6 - s) * .5; }); te.rotation.x = Math.sin(t * 3) * .22; cd.rotation.x = Math.sin(t * 2.5) * .3; }, suono: 'scimmia', vel: 1.5, h: 1.15 };
   }),
   pappa: () => animale((g, oc) => {
     const col = 0xe02b2b; g.add(corpo([[-.28, .02, 0], [0, .06, 0], [.2, .22, 0]], [.05, .17, .14], col, { pancia: 0xffd23a })); sfera(.15, mc(col), .24, .3, 0, g); due(s => { sfera(.085, MB.bianco, .28, .32, s * .085, g, [1, 1, .6]); occhio(g, .042, .31, .34, s * .115, oc); }); const be = corpo([[.32, .32, 0], [.44, .29, 0], [.44, .18, 0]], [.07, .055, .012], 0xffb02e, { seg: 14 }); g.add(be); [[0x1f6fe0, .05], [0xffd23a, 0], [0x1f9d3a, -.05]].forEach(([c, y], i) => { const q = tubo([[-.22, .02, y], [-.7, -.12 + i * .03, y * 1.6]], .035, mc(c), g, 6, 8); q.scale.y = 1; });
@@ -881,13 +885,13 @@ function canestro(b, ho) {
   b.segnato = 1; RETE.on = 1; RETE.v += b.v.x * .8; suona('ferro', .32, 1.7); suona('_moneta', .28, 1.25, .05); suona('latta1', .16, 1.8, .04); FX.scoppio(V3(FER.x, FER.y - .1, FER.z), b.fuoco ? 34 : 18, b.fuoco ? ['#ff5a10', '#ffc23a', '#fff0a0'] : FESTA_C, 2, .13, .7, 3); vibra(25);
   luceCanestro(b, G.serie + 1); if (!inGioco()) return; if (!b.extra) { G.serie++; G.best = Math.max(G.best, G.serie); } G.can++; S.tot++; const pulito = !b.toccato && ho < .05;
   let p = 2; if (b.spec === 2) p = 5; if (b.fuoco || G.serie >= 3) p *= 2; if (b.spec === 1) p *= 2; G.punti += p; if (G.tipo === 'duello') G.pd[G.turno % 2] += p; G.bigl = (G.bigl || 0) + 1; S.big = (S.big || 0) + 1; volaPunti('+' + p, V3(FER.x, FER.y + .3, FER.z), b.spec ? '#ff8cf0' : b.fuoco ? '#ffb02e' : '#fff');
-  if (!b.extra) { const n = (G.serie - 1) % 10 + 1; if (b.spec === 1 && n !== 3) scritta(T('b2')); if (n === 3) { scritta(T('b3')); dici('b3', T('b3')); suona('soffio_fuoco', .4); } else if (n === 5) { if (G.dur) { G.tempo += 8; scritta(T('b5')); } else scritta(T('pulito')); suona('_stella', .45); suona('fan_festa', .25); } else if (n === 7) { G.gig = 12; scritta(T('b7')); dici('b7', T('b7')); suona('_gemma', .45); } else if (n === 10) { G.pioggia = 12; scritta(T('b10')); dici('b10', T('b10')); suona('applausi', .5); COR.spara(-1.1, 2.4, -.6, 1.6, 4.4, 40); COR.spara(1.1, 2.4, -.6, -1.6, 4.4, 40); } else if (n === 2) suona('_tocco', .3, 1.2); if (![3, 7, 10].includes(n)) n > 3 && cronaca('serie', .55) || b.px > .6 && cronaca('lato', .6) || b.toccato && cronaca('tab', .6) || pulito && cronaca('pul', .35) || cronaca('can', .6); }
+  if (!b.extra) { const n = (G.serie - 1) % 10 + 1; if (b.spec === 1 && n !== 3) scritta(T('b2')); if (n === 3) { scritta(T('b3')); appena(() => dici('b3', T('b3'))); suona('soffio_fuoco', .4); } else if (n === 5) { if (G.dur && G.tipo !== 'online') { G.tempo += 8; scritta(T('b5')); } else scritta(T('pulito')); suona('_stella', .45); suona('fan_festa', .25); } else if (n === 7) { G.gig = 12; scritta(T('b7')); appena(() => dici('b7', T('b7'))); suona('_gemma', .45); } else if (n === 10) { G.pioggia = 12; scritta(T('b10')); appena(() => dici('b10', T('b10'))); suona('applausi', .5); COR.spara(-1.1, 2.4, -.6, 1.6, 4.4, 40); COR.spara(1.1, 2.4, -.6, -1.6, 4.4, 40); } else if (n === 2) suona('_tocco', .3, 1.2); if (![3, 7, 10].includes(n)) n > 3 && cronaca('serie', .55) || b.px > .6 && cronaca('lato', .6) || b.toccato && cronaca('tab', .6) || pulito && cronaca('pul', .35) || cronaca('can', .6); }
   hud(); controlla();
 }
 function mancato() { if (!inGioco()) return; if (G.serie >= 3) suona('giu', .16, 1.3); G.serie = 0; cronaca('err', .45, 4); hud(); }
 function colpito(b, d) {
   b.bers = null; b.colp = 1; b.guida = 0; if (d.colpo > 0) { torna(b); return; } d.colpo = .9; d.dur = Math.max(d.dur, d.t + 1.3); d.preso = 1; suona('pop1', .5); suona(d.u.suono, .42, (d.u.rit || 1) * 1.2, .06); FX.scoppio(d.c, 24, ['#fff', '#ffe14d', '#ff8cf0'], 2.2, .15, .7, 2, 1); vibra(30); onda(d.c, 0x7de8ff, 1.7, .5); CAM.sc = .12; cronaca('preso', .5);
-  if (inGioco()) { G.anim++; if (d.u.dino) { scritta(T('dDino')); const s = balistica(d.c, ferroP(1), Math.max(d.c.y + .4, 3.7)); b.p.copy(d.c); if (d.c.z < -2.9) b.p.z = -2.75; const s2 = balistica(b.p, ferroP(1), Math.max(b.p.y + .4, 3.7)); b.v.copy(s2.v); b.T = s2.T; b.tv = 0; b.guida = 1; b.of = 0; b.st = 'volo'; b.contato = 0; b.colp = 1; hud(); controlla(); return; } if (d.u.mare && G.dur) { G.tempo += 5; volaPunti(T('piu5'), d.c, '#7de8ff'); suona('_stella', .35); } else { G.punti += 3; if (G.tipo === 'duello') G.pd[G.turno % 2] += 3; S.big = (S.big || 0) + 2; G.bigl = (G.bigl || 0) + 2; volaPunti('+3', d.c, '#ffe14d'); } }
+  if (inGioco()) { G.anim++; if (d.u.dino) { scritta(T('dDino')); const s = balistica(d.c, ferroP(1), Math.max(d.c.y + .4, 3.7)); b.p.copy(d.c); if (d.c.z < -2.9) b.p.z = -2.75; const s2 = balistica(b.p, ferroP(1), Math.max(b.p.y + .4, 3.7)); b.v.copy(s2.v); b.T = s2.T; b.tv = 0; b.guida = 1; b.of = 0; b.st = 'volo'; b.contato = 0; b.colp = 1; hud(); controlla(); return; } if (d.u.mare && G.dur && G.tipo !== 'online') { G.tempo += 5; volaPunti(T('piu5'), d.c, '#7de8ff'); suona('_stella', .35); } else { G.punti += 3; if (G.tipo === 'duello') G.pd[G.turno % 2] += 3; S.big = (S.big || 0) + 2; G.bigl = (G.bigl || 0) + 2; volaPunti('+3', d.c, '#ffe14d'); } }
   torna(b); hud(); controlla();
 }
 const stato = () => ({ can: G.can, punti: G.punti, serie: G.serie, anim: G.anim })[G.ob[0]];
@@ -924,11 +928,12 @@ let _mano = 0; function mostraMano() { _mano = 1; } function nascondiMano() { _m
 let _tu = 0, _lento = 0, _nf = 0;
 function passo(dt) {
   G.t += dt; const t = G.t; uT.value = t; if (MONDO) MONDO.c.tick(dt, t);
+  if (inRete()) passoRete();
   if (MAC.visible) {
     if (inGioco()) {
-      if (G.dur) { const p = Math.ceil(G.tempo); G.tempo -= dt; if (G.tempo <= 5 && Math.ceil(G.tempo) !== p && G.tempo > 0) suona('_tocco', .45, 1.5); if (p === 11 && Math.ceil(G.tempo) === 10) cronaca('ult', 1, 0, 1); if (G.tempo <= 0) { G.tempo = 0; if (!PALLE.some(b => b.st === 'volo' && b.guida) || (G.oltre = (G.oltre || 0) + dt) > 1.6) scaduto(); } hud(); }
+      if (G.dur) { const p = inRete() ? G.tp || 99 : Math.ceil(G.tempo); G.tp = Math.ceil(G.tempo); if (!inRete()) G.tempo -= dt; if (G.tempo <= 5 && Math.ceil(G.tempo) !== p && G.tempo > 0) suona('_tocco', .45, 1.5); if (p === 11 && Math.ceil(G.tempo) === 10) appena(() => cronaca('ult', 1, 0, 1)); if (G.tempo <= 0) { G.tempo = 0; if (!PALLE.some(b => b.st === 'volo' && b.guida) || (G.oltre = (G.oltre || 0) + dt) > 1.6) scaduto(); } hud(); }
       // le distrazioni aumentano con il tempo
-      G.tg += dt; const f = G.forza = G.dur ? clamp(G.tg / G.dur, 0, 1) : clamp(G.tg / 120, 0, .8); G.prossima -= dt; if ((S.anim || G.ob[0] === 'anim') && G.prossima <= 0) { const max = 1 + Math.floor(f * 5.2); if (DISTR.length < max) { const w = MONDO.i, n = Math.random() < .75 ? pick(ABITA[w]) : pick(Object.keys(AN)); if (entraAnimale(n, f)) cronaca('anim', .3, 6); } G.prossima = lerp(G.ob[0] === 'anim' ? 2.2 : 4.2, .85, f) * rnd(.8, 1.2); }
+      G.tg += dt; const f = G.forza = G.dur ? clamp(G.tg / G.dur, 0, 1) : clamp(G.tg / 120, 0, .8); G.prossima -= dt; if (!inRete() && (S.anim || G.ob[0] === 'anim') && G.prossima <= 0) { const max = 1 + Math.floor(f * 5.2); if (DISTR.length < max) { const w = MONDO.i, n = Math.random() < .75 ? pick(ABITA[w]) : pick(Object.keys(AN)); if (entraAnimale(n, f)) cronaca('anim', .3, 6); } G.prossima = lerp(G.ob[0] === 'anim' ? 2.2 : 4.2, .85, f) * rnd(.8, 1.2); }
       if (G.pioggia > 0 && (G.pt = (G.pt || 0) - dt) <= 0) { G.pt = .22; G.pioggia--; const b = nuovaPalla(0, 1); b.m.material = matPalla(G.pioggia % 8); b.p.set(FER.x + rnd(-.5, .5), 4.6, FER.z + rnd(-.1, .35)); const s = Math.random() < .55; b.st = 'volo'; b.tv = 0; b.contato = 0; b.segnato = 0; b.guida = s ? 1 : 0; b.T = Math.sqrt(2 * (4.6 - FER.y) / GRAV); b.of = 0; b.v.set(0, 0, 0); b.colp = 1; }
     }
     if (G.gig > 0) G.gig -= dt; FER.k = lerp(FER.k, G.gig > 0 ? 1.55 : 1, 1 - Math.exp(-dt * 7)); FER.x = xFerro(t); FER.g.position.x = FER.x; FER.g.position.z = (1 - FER.k) * FER.z + (FER.k - 1) * .12; FER.g.scale.setScalar(FER.k); FER.z = Z_FER + (FER.k - 1) * .12;
@@ -1037,6 +1042,7 @@ function magie(dt, t) {
 
 // ---------- telecronaca: parte solo se la frase e' registrata, non si ripete e non copre le altre voci ----------
 const TC = { u: {}, t: -9 };
+function appena(f) { const a = AU.ac ? _vfin + .12 - AU.ac.currentTime : 0; if (a <= .12) return f(); if (a < 1.8) setTimeout(() => { if (inGioco() && AU.ac.currentTime >= _vfin) f(); }, a * 1000 + 30); }
 function cronaca(gr, prob = 1, pausa_ = 2.5, subito) {
   if (!S.voce || !AU.ac || Math.random() > prob) return false; const D = window[S.lang === 'cs' ? 'VOCI_CS' : 'VOCI_IT'] || {}, now = AU.ac.currentTime; if (!subito && (now < _vfin + .25 || now - TC.t < pausa_)) return false; const l = []; for (let i = 1; i < 13; i++) if (D['tc_' + gr + '_' + i]) l.push(i); if (!l.length) return false;
   const v = l.length > 1 ? l.filter(i => i !== TC.u[gr]) : l, i = pick(v); TC.u[gr] = i; TC.t = now; dici('tc_' + gr + '_' + i); return true;
@@ -1075,12 +1081,12 @@ function hud() {
 }
 const lettere = h => { let n = 0; return h.replace(/(<[^>]+>)|([^<\s])/g, (m, t, c) => t || `<i style="animation-delay:${n++ * .09}s">${c}</i>`); };
 function testi() {
-  document.documentElement.lang = S.lang; $('logo').innerHTML = lettere(T('logo')); for (const [i, k] of Object.entries({ bGioca: 'gioca', bLivelli: 'livelli', bLibero: 'libero', bDue: 'due', bPremi: 'premi', bStanza: 'stanza', bLingua: 'lingua', tLiv: 'livelli', tOpz: 'opz', tPausa: 'pausa', bRip: 'riprendi', bRic: 'ricomincia', bEsci: 'esci', bVia: 'via', bRifai: 'rifai', bCasa: 'casa' })) $(i).textContent = T(k);
+  document.documentElement.lang = S.lang; $('logo').innerHTML = lettere(T('logo')); for (const [i, k] of Object.entries({ bGioca: 'gioca', bLivelli: 'livelli', bLibero: 'libero', bDue: 'due', bOnline: 'online', bPremi: 'premi', bStanza: 'stanza', bLingua: 'lingua', tLiv: 'livelli', tOpz: 'opz', tPausa: 'pausa', bRip: 'riprendi', bRic: 'ricomincia', bEsci: 'esci', bVia: 'via', bRifai: 'rifai', bCasa: 'casa' })) $(i).textContent = T(k);
   $('bPausa').setAttribute('aria-label', T('pausa')); $('bOpz').setAttribute('aria-label', T('opz')); document.querySelectorAll('.ind').forEach(b => b.setAttribute('aria-label', T('indietro'))); disegnaArte(); _hud = '';
 }
 const prossimoLv = () => { for (let i = 0; i < 24; i++) if (!S.st[i]) return i; return 23; };
 const aperto = i => i === 0 || i % 3 === 0 && i < 24 || S.st[i - 1] > 0;   // il primo livello di ogni mondo e' sempre aperto
-function vaiMenu() { G.modo = 'menu'; G.festa = 0; G.extra = 0; G.gig = 0; G.mossa = 0; viaDistr(); preparaPalle(); apriAmbiente(S.vis % 8); schermata('titolo'); musica('azione'); $('bigT').textContent = S.big; salva(); }
+function vaiMenu() { chiudiRete(); if (G.tipo === 'online') G.tipo = 'libero'; $('conto').innerHTML = ''; G.modo = 'menu'; G.festa = 0; G.extra = 0; G.gig = 0; G.mossa = 0; viaDistr(); preparaPalle(); apriAmbiente(S.vis % 8); schermata('titolo'); musica('azione'); $('bigT').textContent = S.big; $('bOnline').classList.toggle('hide', !reteOk()); salva(); }
 function listaLivelli() { let h = ''; const W = ['#e85d04', '#5c8a1e', '#1f8a4a', '#b3261e', '#1c7fb0', '#c98a00', '#0f5fa8', '#5a35b0']; for (let w = 0; w < 8; w++) { h += `<div class="mondo t">${T('m' + w)}</div><div class="griglia">`; for (let k = 0; k < 3; k++) { const i = w * 3 + k, a = aperto(i), s = S.st[i] || 0; h += `<button class="lv${a ? '' : ' no'}" data-i="${i}"${a ? ` style="background:${W[w]}"` : ' disabled'} aria-label="${T('livello')} ${i + 1}">${a ? i + 1 : '<svg viewBox="0 0 24 24" width="32" fill="none" stroke="#cfc3e6" stroke-width="2.600"><rect x="5" y="11" width="14" height="10" rx="2" fill="#cfc3e6"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'}<small>${'★'.repeat(s)}</small></button>`; } h += '</div>'; } $('lista').innerHTML = h; schermata('livelli'); }
 $('lista').onclick = e => { const b = e.target.closest('.lv'); if (b && !b.disabled) { suona('_tocco'); missione(+b.dataset.i); } };
 
@@ -1096,7 +1102,7 @@ function duello(turno) { if (!turno) { G.pd = [0, 0]; } G.turno = turno; G.extra
 // ---------- fine partita ----------
 let _dopo = null;
 function chiudi(tit, det, st, avanti) {
-  $('fTit').textContent = tit; $('dett').innerHTML = det; $('stelle').innerHTML = st == null ? '' : [0, 1, 2].map(i => STELLA(i < st)).join(''); [...$('stelle').children].forEach((e, i) => { e.style.animationDelay = .25 + i * .35 + 's'; if (i < st) setTimeout(() => suona('_stella', .45, 1 + i * .12), 300 + i * 350); }); _dopo = avanti; $('bAvanti').textContent = T('avanti'); $('bAvanti').classList.toggle('hide', !avanti); schermata('fine');
+  $('fTit').textContent = tit; $('dett').innerHTML = det; $('stelle').innerHTML = st == null ? '' : [0, 1, 2].map(i => STELLA(i < st)).join(''); [...$('stelle').children].forEach((e, i) => { e.style.animationDelay = .25 + i * .35 + 's'; if (i < st) setTimeout(() => suona('_stella', .45, 1 + i * .12), 300 + i * 350); }); _dopo = avanti; $('bAvanti').textContent = T('avanti'); $('bAvanti').classList.toggle('hide', !avanti); $('bRifai').classList.remove('hide'); schermata('fine');
 }
 const riassunto = () => `${T('dCan')}: ${G.can} &nbsp; ${T('dPunti')}: ${G.punti}<br>${T('dSerie')}: ${G.best}<br><svg viewBox="0 0 24 24" width="30" style="vertical-align:-8px">${ICO.big}</svg> +${G.bigl}`;
 function vittoria() {
@@ -1104,15 +1110,16 @@ function vittoria() {
   G.extra = 0; cronaca('vinto', 1, 0, 1) || dici('vinto', T('vinto')); festa(LIVELLI[i].k === 2 ? 2 : 1, dono); setTimeout(() => { if (G.modo !== 'vinto') return; chiudi(LIVELLI[i].k === 2 ? T('campione') : T('vinto'), riassunto() + (rec ? '<br>' + T('dRec') : '') + (dono ? '<br>' + T('premio') + ' ' + T('n_' + dono) : ''), st, i < 23 ? () => missione(i + 1) : null); if (dono) dici('premio', T('premio')); }, 4200);
 }
 function scaduto() {
-  G.modo = 'finito'; molla('k', false); for (const k of [...DITA.keys()]) molla(k, false); suona('fischio', .4); nascondiMano(); musica(null); if (G.punti > S.rec) S.rec = G.punti; salva();
-  if (G.tipo === 'duello') { scritta(T('fineT')); setTimeout(() => { if (G.modo !== 'finito') return; if (G.turno < 5) duello(G.turno + 1); else { const [a, b] = G.pd, v = a === b ? 2 : a > b ? 0 : 1; G.modo = 'vinto'; dici('v' + v, T('v' + v)); festa(2); setTimeout(() => { if (G.modo === 'vinto') chiudi(T('v' + v), `${T('piccolo')}: ${a}<br>${T('grande')}: ${b}`, null, null); }, 3800); } }, 1900); return; }
-  G.extra = Math.min(3, G.extra + 1); cronaca('quasi', 1, 0, 1) || dici('quasi', T('quasi')); suona('giu', .3); setTimeout(() => { if (G.modo === 'finito') chiudi(T('quasi'), riassunto() + '<br>' + T('dAiuto'), 0, null); }, 900);
+  G.modo = 'finito'; molla('k', false); for (const k of [...DITA.keys()]) molla(k, false); suona('fischio', .8); nascondiMano(); musica(null); if (G.punti > S.rec) S.rec = G.punti; salva();
+  if (inRete()) return fineRete();
+  if (G.tipo === 'duello') { scritta(T('fineT')); setTimeout(() => { if (G.modo !== 'finito') return; if (G.turno < 5) duello(G.turno + 1); else { const [a, b] = G.pd, v = a === b ? 2 : a > b ? 0 : 1; G.modo = 'vinto'; dici('v' + v, T('v' + v)); festa(2); setTimeout(() => { if (G.modo === 'vinto') chiudi(T('v' + v), `${T('piccolo')}: ${a}<br>${T('grande')}: ${b}`, null, null); }, 3800); } }, 2900); return; }
+  G.extra = Math.min(3, G.extra + 1); setTimeout(() => { if (G.modo === 'finito') cronaca('quasi', 1, 0, 1) || dici('quasi', T('quasi')); }, 2700); setTimeout(() => { if (G.modo === 'finito') chiudi(T('quasi'), riassunto() + '<br>' + T('dAiuto'), 0, null); }, 900);
 }
 // ---------- festa: fuochi, coriandoli, coppa, animali che ballano, fontana di palloni ----------
 const FE = { t: 0, f: 0, c: 0, ball: [], liv: 1 }; let coppa = null;
 function creaCoppa() { const g = new THREE.Group(), o = new THREE.MeshStandardMaterial({ color: 0xffc23a, metalness: .75, roughness: .2, emissive: 0x6a3c00, side: THREE.DoubleSide }); mesh(new THREE.LatheGeometry([[0, .0], [.2, .0], [.2, .06], [.07, .1], [.05, .26], [.09, .32], [.26, .44], [.33, .66], [.35, .84], [.32, .84], [.28, .64], [.0, .42]].map(a => new THREE.Vector2(...a)), 40), o, 0, 0, 0, g); due(s => { const m = mesh(new THREE.TorusGeometry(.14, .028, 10, 24, 3.6), o, s * .32, .64, 0, g); m.rotation.z = s > 0 ? -1.8 : 1.35; }); scatola(.44, .14, .44, M(0x4a1f10, { roughness: .3 }), 0, -.07, 0, g); const p = mesh(geoP, matPalla(0), 0, .98, 0, g); p.scale.setScalar(.24); g.visible = false; scene.add(g); return g; }
-function festa(liv, dono) {
-  G.festa = 99; FE.t = FE.f = FE.c = 0; FE.liv = liv; $('hud').classList.add('hide'); musica(null); viaDistr(); suona('fan_festa', .6); suona('applausi', .6, 1, .7); suona('applausi', .5, .95, 3); $('lampo').animate([{ opacity: .7 }, { opacity: 0 }], 500); vibra([60, 60, 120]); scritta(T('vinto')); coppa = coppa || creaCoppa(); coppa.visible = true; for (let i = 0; i < 2; i++) COR.spara(i ? 1.4 : -1.4, 1.4, .6, i ? -1.5 : 1.5, 6, 60);
+function festa(liv, dono, tit) {
+  G.festa = 99; FE.t = FE.f = FE.c = 0; FE.liv = liv; $('hud').classList.add('hide'); musica(null); viaDistr(); suona('fan_festa', .6); suona('applausi', .6, 1, .7); suona('applausi', .5, .95, 3); $('lampo').animate([{ opacity: .7 }, { opacity: 0 }], 500); vibra([60, 60, 120]); scritta(tit || T('vinto')); coppa = coppa || creaCoppa(); coppa.visible = true; for (let i = 0; i < 2; i++) COR.spara(i ? 1.4 : -1.4, 1.4, .6, i ? -1.5 : 1.5, 6, 60);
   const w = MONDO.i, l = [...new Set(ABITA[w])].filter(n => n !== 'balena').slice(0, 5); if (dono && !l.includes(dono)) l[2] = dono; FE.ball = l.map((n, i) => { const g = prendi(n), k = clamp(.95 / g.userData.h, .5, 1.1); g.scale.setScalar(k); const u = new THREE.Group(); u.add(g); scene.add(u); return { n, g, u, o: u, k, x: (i - (l.length - 1) / 2) * .62, i }; });
 }
 function fineFesta() { for (const b of FE.ball) { scene.remove(b.u); b.u.remove(b.g); (riserva[b.n] = riserva[b.n] || []).push(b.g); } FE.ball = []; if (coppa) coppa.visible = false; G.festa = 0; }
@@ -1151,24 +1158,69 @@ function opzioni() {
   const sc = (k, v, l) => `<div class="opz"><p>${T(k)}</p><div class="scelte">${l.map(([x, n]) => `<button data-k="${v}" data-v="${x}" class="${S[v] === x ? 'si' : ''}">${n}</button>`).join('')}</div></div>`, sn = [[1, T('si')], [0, T('no')]]; $('lOpz').innerHTML = sc('aiuto', 'aiuto', [[0, T('a0')], [1, T('a1')], [2, T('a2')]]) + sc('suoni', 'suoni', sn) + sc('musica', 'musica', sn) + sc('voce', 'voce', sn) + sc('animali', 'anim', sn) + sc('sfondo', 'sf', [0, 1, 2, 3, 4, 5, 6, 7].map(i => [i, T('m' + i)])); schermata('opzioni');
 }
 $('lOpz').onclick = e => { const b = e.target.closest('button'); if (!b) return; S[b.dataset.k] = +b.dataset.v; salva(); suona('_tocco'); const y = $('opzioni').scrollTop; opzioni(); $('opzioni').scrollTop = y; };
-let _mp; function pausa() { if (G.modo !== 'gioco') return; for (const k of [...DITA.keys()]) molla(k, false); _mp = G.modo; G.modo = 'pausa'; schermata('pausa'); musica(null); }
-function riprendi() { G.modo = _mp; schermata(null); musica('gara'); }
-const rifai = () => { fineFesta(); G.tipo === 'livello' ? missione(G.lv) : G.tipo === 'duello' ? duello(0) : giocoLibero(); };
+let _mp; function pausa(nascosto) { if (G.modo !== 'gioco') return; const r = inRete(); $('tPausa').textContent = T(r ? 'uscire' : 'pausa'); $('bRic').classList.toggle('hide', r); if (r) { if (nascosto) return; for (const k of [...DITA.keys()]) molla(k, false); schermata('pausa'); return; } for (const k of [...DITA.keys()]) molla(k, false); _mp = G.modo; G.modo = 'pausa'; schermata('pausa'); musica(null); }
+function riprendi() { if (inRete()) { schermata(null); return; } G.modo = _mp; schermata(null); musica('gara'); }
+const rifai = () => { fineFesta(); G.tipo === 'livello' ? missione(G.lv) : G.tipo === 'duello' ? duello(0) : G.tipo === 'online' ? online() : giocoLibero(); };
 const clic = (id, f) => { $(id).onclick = e => { e.stopPropagation(); audioVia(); suona('_tocco', .4); f(); }; };
 clic('bGioca', () => missione(prossimoLv())); clic('bLivelli', listaLivelli); clic('bLibero', giocoLibero); clic('bDue', () => duello(0)); clic('bPremi', () => mostraPremi('P')); clic('bStanza', stanza); clic('bStEsci', vaiMenu); clic('bOpz', opzioni); clic('bLingua', () => { S.lang = S.lang === 'it' ? 'cs' : 'it'; salva(); testi(); }); clic('bPausa', pausa); clic('bRip', riprendi); clic('bRic', rifai); clic('bEsci', vaiMenu); clic('bVia', () => conta()); clic('bAvanti', () => { fineFesta(); _dopo && _dopo(); }); clic('bRifai', rifai); clic('bCasa', () => { fineFesta(); vaiMenu(); }); for (const k of 'PFA') clic('s' + k, () => mostraPremi(k));
 document.querySelectorAll('.ind').forEach(b => { b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.400" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4l-8 8 8 8"/></svg>'; b.onclick = () => window.__back(); });
-window.__back = () => { if (G.modo === 'gioco') { pausa(); return 'ok'; } if (G.modo === 'pausa') { riprendi(); return 'ok'; } if (G.modo === 'conto') return 'ok'; if (G.modo === 'menu' && G.sch === 'titolo') return 'exit'; fineFesta(); vaiMenu(); return 'ok'; };
-document.addEventListener('visibilitychange', () => { if (document.hidden) { pausa(); salva(); } });
+window.__back = () => { if (window.Sfida && Sfida.indietro()) return 'ok'; if (G.modo === 'gioco' && inRete() && G.sch === 'pausa') { riprendi(); return 'ok'; } if (G.modo === 'gioco') { pausa(); return 'ok'; } if (G.modo === 'pausa') { riprendi(); return 'ok'; } if (G.modo === 'conto') return 'ok'; if (G.modo === 'menu' && G.sch === 'titolo') return 'exit'; fineFesta(); vaiMenu(); return 'ok'; };
+document.addEventListener('visibilitychange', () => { if (document.hidden) { pausa(1); salva(); } });
 
 // ---------- avvio ----------
 Promise.all([caricaRisorse(v => { $('barC').style.width = v * 80 + '%'; }), document.fonts.load('40px Titolo', 'Aěřž'), document.fonts.load('800 20px Testo', 'Aěřž')]).then(() => { misura(); creaMacchina(); vestiFerro(); $('serie').innerHTML = Array.from({ length: 10 }, (_, i) => `<i class="${[2, 4, 6, 9].includes(i) ? 'b' : ''}"></i>`).join(''); testi(); $('barC').style.width = '95%'; setTimeout(() => { vaiMenu(); passo(.016); renderer.render(scene, camera); $('carica').classList.add('hide'); requestAnimationFrame(giro); }, 30); });
-</script>
+
+// ===== sfida tra due telefoni: usa il modulo sfida.js. Se il file manca o non e' disponibile il tasto non compare =====
+Object.assign(TX, {
+  online: ['Due telefoni', 'Dva telefony'], tu: ['Tu', 'Ty'], altro: ['L\u2019altro', 'Soupe\u0159'], rivincita: ['Rivincita', 'Odveta'], prontoA: ['L\u2019altro \u00e8 pronto!', 'Soupe\u0159 je p\u0159ipraven!'], uscire: ['Esci dalla sfida?', 'Odej\u00edt ze souboje?'],
+  rVinto: ['Hai vinto la sfida!', 'Vyhr\u00e1l jsi souboj!'], rPerso: ['Ha vinto l\u2019altro!', 'Vyhr\u00e1l soupe\u0159!'], rSolo: ['Bravissimo!', 'V\u00fdborn\u011b!'], rAspetta: ['Aspetto l\u2019altro\u2026', '\u010cek\u00e1m na soupe\u0159e\u2026']
+});
+const RT = { sf: null, seme: 0, n: 0, k: 9, fatto: 0, esito: 0, id: 0, inv: '' }, DUR_R = 60;
+const inRete = () => G.tipo === 'online' && !!RT.sf;
+const reteOk = () => !!(window.Sfida && Sfida.disponibile());
+const caso = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+function online() {
+  if (!reteOk()) return; chiudiRete(); fineFesta(); viaDistr(); G.tipo = 'online'; G.modo = 'attesa'; schermata('online');   // via dalla schermata iniziale: niente ricariche mentre si aspetta
+  const sf = Sfida.apri({ gioco: 'canestri', versione: 1, lingua: S.lang, colore: '#e85d04', carattere: 'Testo, sans-serif', attesaFine: 8000, alTocco: () => suona('_tocco', .4),
+    alVia: d => viaRete(d.seme), alEsito: d => esitoRete(d), alStato() { }, alFineAltro() { },
+    alProntoAltro: () => { if (G.sch === 'fine') { $('bAvanti').textContent = T('prontoA'); suona('_gemma', .4); } },
+    alSolo: () => { if (G.sch === 'fine') $('bAvanti').classList.add('hide'); RT.solo = 1; }, alChiudi: () => { if (RT.sf) { RT.sf = null; vaiMenu(); } } }); RT.sf = sf;
+}
+function chiudiRete() { const s = RT.sf; RT.sf = null; RT.id++; $('duel').classList.add('hide'); if (s) s.chiudi(); }
+function viaRete(seme) {
+  RT.id++; RT.seme = seme >>> 0; RT.n = 0; RT.k = 9; RT.fatto = RT.esito = RT.solo = 0; RT.pross = 4; fineFesta(); COR.via(); G.extra = 0; G.mossa = 0; apriAmbiente(RT.seme % 8); azzera('online', DUR_R, ['lib', 0]); G.modo = 'conto'; schermata(null); $('duel').classList.remove('hide'); $('conto').innerHTML = ''; musica(null); hud(); puntiRete();
+}
+let _pr = '';
+function puntiRete() { const u = RT.sf && RT.sf.ultimo(), a = G.punti, b = u ? u[0] : 0, q = [a, b, S.lang].join(); if (q === _pr) return; _pr = q; $('duel').innerHTML = `<div class="${a >= b && a ? 'su_' : ''}"><small>${T('tu')}</small>${a}</div><div class="${b > a ? 'su_' : ''}"><small>${T('altro')}</small>${b}</div>`; }
+// chiamata a ogni fotogramma: il tempo viene dall'orologio comune, non dai fotogrammi
+function passoRete() {
+  const s = RT.sf.trascorso() / 1000; puntiRete();
+  if (G.modo === 'conto') {
+    const k = Math.ceil(-s); if (k !== RT.k && k <= 3) { RT.k = k; const c = $('conto'); if (k > 0) { c.innerHTML = `<span>${k}</span>`; suona('_tocco', .4, 1); } else { c.innerHTML = `<span style="font-size:.55em">${T('via')}</span>`; suona('via', .5); cronaca('via', 1, 0, 1) || dici('via', T('via')); G.modo = 'gioco'; premi(bVerde); mostraMano(); musica('gara'); setTimeout(() => { c.innerHTML = ''; }, 800); } } return;
+  }
+  if (!inGioco()) return; G.tempo = Math.max(0, DUR_R - s); RT.sf.invia([G.punti, G.can, G.serie]);
+  // stessi animali negli stessi momenti sui due telefoni: ogni arrivo ha il suo caso, che parte dal seme
+  if (s >= RT.pross && s < DUR_R - 2) { const r = caso(RT.seme + ++RT.n * 7919), f = clamp(s / DUR_R, 0, 1), l = r() < .75 ? ABITA[MONDO.i] : Object.keys(AN), n = l[r() * l.length | 0]; RT.pross += lerp(4.2, 1.1, f) * (.8 + r() * .4); if (s < RT.pross && DISTR.length < 2 + Math.floor(f * 4.4)) { const g = prendi(n); riserva[n].push(g); const m = Math.random; let ok; Math.random = r; try { ok = entraAnimale(n, f); } finally { Math.random = m; } if (ok) cronaca('anim', .3, 6); } }
+}
+function fineRete() {
+  if (RT.fatto) return; RT.fatto = 1; RT.fischio = performance.now(); const id = RT.id, mio = [G.punti, G.can, G.best]; scritta(T('fineT')); setTimeout(() => { if (id === RT.id && !RT.esito) scritta(T('rAspetta')); }, 1700);
+  RT.sf.fine(mio); setTimeout(() => { if (id === RT.id && !RT.esito) esitoRete({ mio, suo: RT.sf && RT.sf.ultimo(), solo: true }); }, 12000);
+}
+function esitoRete({ mio, suo, solo }) {
+  if (RT.esito || !RT.sf) return; RT.esito = 1; const id = RT.id, a = mio[0], b = suo ? suo[0] : 0, v = solo || !suo ? 'solo' : a > b ? 'vinto' : a < b ? 'perso' : 'pari';
+  setTimeout(() => {
+    if (id !== RT.id) return; G.modo = 'vinto'; if (v === 'perso') { cronaca('quasi', 1, 0, 1) || dici('quasi', T('quasi')); suona('applausi', .35); } else { v === 'pari' ? dici('v2', T('v2')) : cronaca('vinto', 1, 0, 1) || dici('vinto', T('vinto')); festa(v === 'vinto' ? 2 : 1, null, T({ solo: 'rSolo', vinto: 'rVinto', pari: 'v2' }[v])); }
+    setTimeout(() => { if (id !== RT.id || G.modo !== 'vinto') return; $('duel').classList.add('hide'); chiudi(T({ solo: 'rSolo', vinto: 'rVinto', perso: 'rPerso', pari: 'v2' }[v]), `${T('tu')}: ${a}` + (suo ? `<br>${T('altro')}: ${b}` : '') + `<br><svg viewBox="0 0 24 24" width="30" style="vertical-align:-8px">${ICO.big}</svg> +${G.bigl}`, null, RT.solo ? null : rivincita); $('bAvanti').textContent = T('rivincita'); $('bRifai').classList.add('hide'); }, v === 'perso' ? 900 : 3600);
+  }, Math.max(900, 2900 - (performance.now() - RT.fischio)));
+}
+function rivincita() { G.modo = 'attesa'; schermata('online'); if (!RT.sf || !RT.sf.ancora()) online(); }
+clic('bOnline', online);</script>
 <script id="pinfo-s">/* Pannello "Informazioni" uguale in tutti i giochi: informativa sulla privacy e crediti. Lo inserisce prepara.py, non copiarlo a mano. */
 (function(){
-var C={"nome": "Canestri Matti", "nome_cs": "Bláznivé koše", "foto": 0, "voce": 0, "nomi": 0, "agg": 1, "crediti": ["three", "poly", "fontap:Luckiest Guy", "font:Nunito", "suoni", "musica", "voci"], "svil": "", "email": ""};
+var C={"nome": "Canestri Matti", "nome_cs": "Bláznivé koše", "foto": 0, "voce": 0, "nomi": 0, "ver": 7, "data": "2026-12-29T17:35:00Z", "agg": 1, "online": 0, "crediti": ["three", "poly", "fontap:Luckiest Guy", "font:Nunito", "suoni", "versi:187928 castle81, 437973 craigsmith, 501844 baballius", "musica", "voci"], "svil": "", "email": ""};
 var T={
- it:{t:'Informazioni per i genitori',p:'Privacy',c:'Crediti e licenze',x:'Chiudi',
-  priv:[C.agg?'<b>'+C.nome+' non raccoglie dati.</b> Il gioco funziona anche senza internet. Usa la rete solo per scaricare le versioni nuove del gioco, e non invia progressi, nomi o foto.':'<b>'+C.nome+' non raccoglie dati.</b> Il gioco funziona senza internet: non ha il permesso di collegarsi alla rete e quindi non può inviare nulla a nessuno.',
+ it:{v:'Versione %1, ultimo aggiornamento: %2',t:'Informazioni per i genitori',p:'Privacy',c:'Crediti e licenze',x:'Chiudi',
+  priv:[C.agg?'<b>'+C.nome+' non raccoglie dati.</b> Il gioco funziona anche senza internet. Usa la rete '+(C.online?'':'solo ')+'per scaricare le versioni nuove del gioco'+(C.online?' e per le sfide a due':'')+', e non invia progressi, nomi o foto.'+(C.online?' Nelle sfide a due tra telefoni passano solo i numeri della partita (punti, posizione), attraverso un server che non li salva. Nessun nome e nessun messaggio.':''):'<b>'+C.nome+' non raccoglie dati.</b> Il gioco funziona senza internet: non ha il permesso di collegarsi alla rete e quindi non può inviare nulla a nessuno.',
    'Non ci sono pubblicità, acquisti, registrazioni, strumenti di statistica, posizione o collegamenti a siti esterni.',
    'I progressi e le impostazioni'+(C.foto?', il nome del bambino e la foto che scegliete':'')+(C.nomi?', con i nomi scritti nel gioco,':'')+' restano solo nella memoria di questo dispositivo. Noi non possiamo vederli.',
    C.foto?'La foto è facoltativa: la sceglie il genitore dalla galleria, viene mostrata solo dentro il gioco, non viene modificata né inviata e non entra nella copia di sicurezza in linea.':
@@ -1177,10 +1229,10 @@ var T={
    'Per cancellare tutto basta disinstallare l’app, oppure usare "Cancella dati" nelle impostazioni del telefono. I dati restano finché non lo fate.',
    (C.svil?'Sviluppatore: '+C.svil+'. ':'')+(C.email?'Per domande sulla privacy: '+C.email:'Per domande sulla privacy: il contatto è nella pagina dell’app su Google Play.')],
   cr:{three:'Motore 3D: three.js, © 2010-2023 three.js authors, licenza MIT.',poly:'Fotografie di cieli e superfici, modelli di natura e oggetti: Poly Haven, licenza CC0.',font:'Caratteri: %, licenza SIL Open Font License 1.1.',
-   fontap:'Carattere: %, licenza Apache 2.0.',suoni:'Alcuni suoni: registrazioni CC0 di Freesound dalla raccolta ESC-50 (K. J. Piczak).',fluent:'Disegni di oggetti e animali: Fluent Emoji di Microsoft, licenza MIT.',musica:'Musiche scritte per il gioco, suonate con FluidR3 GM di Frank Wen, licenza MIT.',
+   versi:'Altri suoni: % (Freesound, licenza CC0 1.0).',fontap:'Carattere: %, licenza Apache 2.0.',suoni:'Alcuni suoni: registrazioni CC0 di Freesound dalla raccolta ESC-50 (K. J. Piczak).',fluent:'Disegni di oggetti e animali: Fluent Emoji di Microsoft, licenza MIT.',musica:'Musiche scritte per il gioco, suonate con FluidR3 GM di Frank Wen, licenza MIT.',
    voci:'Voci registrate sintetiche, create al computer con MOSS-TTS di OpenMOSS (licenza Apache 2.0). Non sono voci di persone reali.',fine:'Il gioco è un’opera originale di fantasia. Non è collegato a marchi, film o enti reali.'}},
- cs:{t:'Informace pro rodiče',p:'Soukromí',c:'Autoři a licence',x:'Zavřít',
-  priv:[C.agg?'<b>'+C.nome_cs+': hra neshromažďuje žádné údaje.</b> Funguje i bez internetu. Síť používá jen ke stažení nových verzí hry a neodesílá postup, jména ani fotky.':'<b>'+C.nome_cs+': hra neshromažďuje žádné údaje.</b> Funguje bez internetu: nemá oprávnění připojit se k síti, takže nemůže nikomu nic odeslat.',
+ cs:{v:'Verze %1, poslední aktualizace: %2',t:'Informace pro rodiče',p:'Soukromí',c:'Autoři a licence',x:'Zavřít',
+  priv:[C.agg?'<b>'+C.nome_cs+': hra neshromažďuje žádné údaje.</b> Funguje i bez internetu. Síť používá '+(C.online?'':'jen ')+'ke stažení nových verzí hry'+(C.online?' a k soubojům dvou hráčů':'')+' a neodesílá postup, jména ani fotky.'+(C.online?' Při souboji dvou telefonů se posílají jen čísla ze hry (body, poloha) přes server, který je neukládá. Žádná jména ani zprávy.':''):'<b>'+C.nome_cs+': hra neshromažďuje žádné údaje.</b> Funguje bez internetu: nemá oprávnění připojit se k síti, takže nemůže nikomu nic odeslat.',
    'Neobsahuje reklamy, nákupy, registraci, statistické nástroje, polohu ani odkazy na cizí stránky.',
    'Postup ve hře a nastavení'+(C.foto?', jméno dítěte a fotka, kterou vyberete,':'')+(C.nomi?', včetně jmen napsaných ve hře,':'')+' zůstávají jen v paměti tohoto zařízení. My je nevidíme.',
    C.foto?'Fotka je nepovinná: vybírá ji rodič z galerie, zobrazuje se jen ve hře, neupravuje se, nikam se neodesílá a neukládá se do online zálohy.':
@@ -1189,11 +1241,12 @@ var T={
    'Všechno smažete odinstalováním aplikace nebo volbou „Vymazat data“ v nastavení telefonu. Do té doby údaje zůstávají v zařízení.',
    (C.svil?'Vývojář: '+C.svil+'. ':'')+(C.email?'Dotazy k soukromí: '+C.email:'Dotazy k soukromí: kontakt najdete na stránce aplikace v Google Play.')],
   cr:{three:'3D engine: three.js, © 2010-2023 three.js authors, licence MIT.',poly:'Fotografie oblohy a povrchů, modely přírody a předmětů: Poly Haven, licence CC0.',font:'Písma: %, licence SIL Open Font License 1.1.',
-   fontap:'Písmo: %, licence Apache 2.0.',suoni:'Některé zvuky: nahrávky CC0 z Freesound ze sbírky ESC-50 (K. J. Piczak).',fluent:'Obrázky předmětů a zvířat: Fluent Emoji od Microsoftu, licence MIT.',musica:'Hudba složená pro hru, zahraná se zvukovou bankou FluidR3 GM (Frank Wen), licence MIT.',
+   versi:'Další zvuky: % (Freesound, licence CC0 1.0).',fontap:'Písmo: %, licence Apache 2.0.',suoni:'Některé zvuky: nahrávky CC0 z Freesound ze sbírky ESC-50 (K. J. Piczak).',fluent:'Obrázky předmětů a zvířat: Fluent Emoji od Microsoftu, licence MIT.',musica:'Hudba složená pro hru, zahraná se zvukovou bankou FluidR3 GM (Frank Wen), licence MIT.',
    voci:'Nahrané hlasy jsou syntetické, vytvořené počítačem pomocí MOSS-TTS od OpenMOSS (licence Apache 2.0). Nejsou to hlasy skutečných lidí.',fine:'Hra je původní fantazijní dílo. Nesouvisí se skutečnými značkami, filmy ani institucemi.'}}};
 var MIT='MIT License. Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.';
 var st=document.createElement('style');
-st.textContent='#pinfo-b{position:fixed;right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));z-index:2147483000;width:48px;height:48px;padding:0;margin:0;border:2px solid #fff;border-radius:50%;background:rgba(20,40,60,.72);color:#fff;font:700 italic 26px/1 Georgia,serif;cursor:pointer;touch-action:manipulation;pointer-events:auto}'+
+st.textContent='#pinfo-b{position:fixed;right:calc(12px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom));z-index:2147483000;width:48px;height:48px;padding:0;margin:0;border:2px solid #fff;border-radius:50%;background:rgba(20,40,60,.72);color:#fff;font:700 italic 26px/1 Georgia,serif;cursor:pointer;touch-action:manipulation;pointer-events:auto}'+
+ '#pinfo-v{position:fixed;right:calc(6px + env(safe-area-inset-right));bottom:calc(3px + env(safe-area-inset-bottom));z-index:2147483000;padding:1px 7px;border-radius:9px;background:rgba(20,40,60,.72);color:#fff;font:600 11px/16px system-ui,sans-serif;letter-spacing:0;white-space:nowrap;pointer-events:none}'+
  '#pinfo-b:focus-visible,#pinfo button:focus-visible{outline:3px solid #ffd54a;outline-offset:2px}'+
  '#pinfo{position:fixed;inset:0;z-index:2147483001;background:#f7f4ec;color:#1d2a35;font:400 16px/1.5 system-ui,sans-serif;text-align:left;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;pointer-events:auto;user-select:text;-webkit-user-select:text}'+
  '#pinfo *{all:revert;box-sizing:border-box;touch-action:pan-y}#pinfo .in{max-width:720px;margin:0 auto;padding:18px calc(20px + env(safe-area-inset-right)) 28px calc(20px + env(safe-area-inset-left))}'+
@@ -1202,12 +1255,14 @@ st.textContent='#pinfo-b{position:fixed;right:calc(12px + env(safe-area-inset-ri
  '#pinfo button{min-height:48px;padding:0 20px;border:0;border-radius:24px;background:#1d5f8a;color:#fff;font:700 16px/1 system-ui,sans-serif;cursor:pointer;white-space:nowrap}';
 document.head.appendChild(st);
 var b=document.createElement('button');b.id='pinfo-b';b.type='button';b.textContent='i';b.style.display='none';document.body.appendChild(b);
+var vb=document.createElement('div');vb.id='pinfo-v';vb.style.display='none';document.body.appendChild(vb);
+function data(l,q){var d=new Date(C.data);if(isNaN(d))return '';try{return d.toLocaleString(l==='cs'?'cs-CZ':'it-IT',q?{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})}catch(e){return ''}}
 var box=null;
 function lang(){try{return (S.lang)==='cs'?'cs':'it'}catch(e){return 'it'}}
 function chiudi(){if(box){box.remove();box=null}}
 function ferma(e){e.stopPropagation()}
 function apri(){
- if(box)return;var L=T[lang()],h='<div class="in"><div class="hd"><h2>'+L.t+'</h2><button type="button">'+L.x+'</button></div><h3>'+L.p+'</h3>';
+ if(box)return;var L=T[lang()],h='<div class="in"><div class="hd"><h2>'+L.t+'</h2><button type="button">'+L.x+'</button></div>'+(C.ver?'<p id="pinfo-d"><b>'+L.v.replace('%1',C.ver).replace('%2',data(lang()))+'</b></p>':'')+'<h3>'+L.p+'</h3>';
  L.priv.forEach(function(p){if(p)h+='<p>'+p+'</p>'});h+='<h3>'+L.c+'</h3>';
  C.crediti.forEach(function(k){var q=k.split(':');h+='<p>'+L.cr[q[0]].replace('%',q[1]||'')+'</p>'});
  h+='<p>'+L.cr.fine+'</p>'+(C.crediti.indexOf('three')>=0||C.crediti.indexOf('musica')>=0?'<p class="mit">'+MIT+'</p>':'')+'</div>';
@@ -1219,7 +1274,7 @@ b.addEventListener('click',function(e){e.stopPropagation();apri()});
 addEventListener('keydown',function(e){if(box&&e.key==='Escape'){e.stopImmediatePropagation();chiudi()}},true);
 var vecchio=window.__back;
 window.__back=function(){if(box){chiudi();return 'ok'}return vecchio?vecchio.apply(this,arguments):'exit'};
-function vedi(){var s=false;try{s=!!(G.modo==='menu'&&G.sch==='titolo')}catch(e){}b.style.display=s&&!box?'':'none';b.setAttribute('aria-label',T[lang()].t)}
+function vedi(){var s=false;try{s=!!(G.modo==='menu'&&G.sch==='titolo')}catch(e){}b.style.display=vb.style.display=s&&!box?'':'none';if(s&&C.ver)vb.textContent='v'+C.ver+' · '+data(lang(),1).replace(/(\d)\. (?=\d)/g,'$1.').replace(',','');b.setAttribute('aria-label',T[lang()].t)}
 setInterval(vedi,350);
 window.__pinfo={apri:apri,chiudi:chiudi,visibile:function(){vedi();return b.style.display!=='none'}};
 })();
